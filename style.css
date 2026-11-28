@@ -194,3 +194,10 @@ body { font-family:'Space Grotesk','Segoe UI',Arial,sans-serif; }
     height: 360px;
   }
 }
+
+#route-canvas {
+  position: relative;
+  z-index: 2;
+  touch-action: none;
+  pointer-events: auto;
+}
