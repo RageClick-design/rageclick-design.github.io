@@ -164,84 +164,148 @@ if (factText) {
   showFact();
 }
 
-.path-planner {
-  padding: 5rem 0;
-}
+document.addEventListener("DOMContentLoaded", () => {
+  const canvas = document.getElementById("route-canvas");
+  if (!canvas) return;
 
-.path-planner-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr);
-  gap: 1.5rem;
-  margin-top: 2rem;
-}
+  const context = canvas.getContext("2d");
+  const robot = document.getElementById("route-robot");
+  const submitButton = document.getElementById("submit-route");
+  const clearButton = document.getElementById("clear-route");
+  const status = document.getElementById("route-status");
 
-.path-canvas-wrap {
-  position: relative;
-  min-height: 500px;
-  overflow: hidden;
-  border: 1px solid var(--border, #2a2a2a);
-  border-radius: 14px;
-  background:
-    linear-gradient(var(--grid, #dadada) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid, #dadada) 1px, transparent 1px),
-    var(--surface, #fff);
-  background-size: 25px 25px;
-}
+  let drawing = false;
+  let currentSegment = null;
+  let segments = [];
 
-#route-canvas {
-  width: 100%;
-  height: 500px;
-  display: block;
-  cursor: crosshair;
-  touch-action: none;
-  position: relative;
-  z-index: 2;
-}
+  function canvasPoint(event) {
+    const rect = canvas.getBoundingRect();
+    const clientX = event.touches ? event.touches[0].clientX : event.clientX;
+    const clientY = event.touches ? event.touches[0].clientY : event.clientY;
 
-.robot {
-  --robot-x: 30px;
-  --robot-y: 30px;
-  position: absolute;
-  left: 0;
-  top: 0;
-  z-index: 3;
-  width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  border: 3px solid currentColor;
-  border-radius: 8px;
-  background: #f5b942;
-  color: #111;
-  font-size: 10px;
-  transform: translate(var(--robot-x), var(--robot-y));
-  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.25);
-  transition: none;
-}
-
-.route-controls {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1rem;
-  padding: 1.5rem;
-  border-radius: 14px;
-  background: var(--surface, #fff);
-  border: 1px solid var(--border, #2a2a2a);
-}
-
-.route-status {
-  min-height: 1.5em;
-}
-
-@media (max-width: 800px) {
-  .path-planner-layout {
-    grid-template-columns: 1fr;
+    return {
+      x: (clientX - rect.left) * (canvas.width / rect.width),
+      y: (clientY - rect.top) * (canvas.height / rect.height)
+    };
   }
 
-  .path-canvas-wrap,
-  #route-canvas {
-    min-height: 360px;
-    height: 360px;
+  function drawLine(start, end) {
+    context.beginPath();
+    context.moveTo(start.x, start.y);
+    context.lineTo(end.x, end.y);
+    context.strokeStyle = "#5d8cff";
+    context.lineWidth = 5;
+    context.lineCap = "round";
+    context.stroke();
   }
-}
+
+  function redraw() {
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    segments.forEach(([start, end]) => drawLine(start, end));
+  }
+
+  function startDrawing(event) {
+    event.preventDefault();
+    drawing = true;
+    currentSegment = { start: canvasPoint(event), end: null };
+  }
+
+  function continueDrawing(event) {
+    if (!drawing) return;
+    event.preventDefault();
+
+    redraw();
+    currentSegment.end = canvasPoint(event);
+    drawLine(currentSegment.start, currentSegment.end);
+  }
+
+  function finishDrawing(event) {
+    if (!drawing) return;
+    event.preventDefault();
+
+    const end = canvasPoint(event);
+    if (Math.hypot(
+      end.x - currentSegment.start.x,
+      end.y - currentSegment.start.y
+    ) > 5) {
+      segments.push([currentSegment.start, end]);
+    }
+
+    drawing = false;
+    currentSegment = null;
+    redraw();
+  }
+
+  function clearRoute() {
+    segments = [];
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    status.textContent = "";
+    robot.style.setProperty("--robot-x", "30px");
+    robot.style.setProperty("--robot-y", "30px");
+  }
+
+  function sleep(milliseconds) {
+    return new Promise(resolve => setTimeout(resolve, milliseconds));
+  }
+
+  async function followSegment(start, end) {
+    const startInDisplay = {
+      x: start.x * (canvas.clientWidth / canvas.width),
+      y: start.y * (canvas.clientHeight / canvas.height)
+    };
+    const endInDisplay = {
+      x: end.x * (canvas.clientWidth / canvas.width),
+      y: end.y * (canvas.clientHeight / canvas.height)
+    };
+
+    const steps = 40;
+    for (let step = 1; step <= steps; step++) {
+      const ratio = step / steps;
+      const x = startInDisplay.x + (endInDisplay.x - startInDisplay.x) * ratio;
+      const y = startInDisplay.y + (endInDisplay.y - startInDisplay.y) * ratio;
+
+      robot.style.setProperty("--robot-x", `${x}px`);
+      robot.style.setProperty("--robot-y", `${y}px`);
+
+      const angle = Math.atan2(
+        endInDisplay.y - startInDisplay.y,
+        endInDisplay.x - startInDisplay.x
+      ) * 180 / Math.PI;
+
+      robot.style.rotate = `${angle}deg`;
+      await sleep(10);
+    }
+  }
+
+  async function submitRoute() {
+    if (!segments.length) {
+      status.textContent = "Draw at least one line first.";
+      return;
+    }
+
+    submitButton.disabled = true;
+    status.textContent = "Robot is following the route…";
+
+    robot.style.setProperty("--robot-x", "30px");
+    robot.style.setProperty("--robot-y", "30px");
+
+    for (const [start, end] of segments) {
+      await followSegment(start, end);
+    }
+
+    status.textContent = "Route complete!";
+    submitButton.disabled = false;
+  }
+
+  canvas.addEventListener("mousedown", startDrawing);
+  canvas.addEventListener("mousemove", continueDrawing);
+  canvas.addEventListener("mouseup", finishDrawing);
+  canvas.addEventListener("mouseleave", finishDrawing);
+
+  canvas.addEventListener("touchstart", startDrawing, { passive: false });
+  canvas.addEventListener("touchmove", continueDrawing, { passive: false });
+  canvas.addEventListener("touchend", finishDrawing, { passive: false });
+
+  submitButton.addEventListener("click", submitRoute);
+  clearButton.addEventListener("click", clearRoute);
+});
