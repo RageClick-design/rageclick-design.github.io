@@ -143,3 +143,29 @@
   </footer>
 </body>
 </html>
+
+<section class="path-planner container" aria-labelledby="path-planner-title">
+  <div class="section-heading">
+    <p class="eyebrow">Robot route designer</p>
+    <h2 id="path-planner-title">Draw the route.<br><em>Watch it move.</em></h2>
+  </div>
+
+  <div class="path-planner-layout">
+    <div class="path-canvas-wrap">
+      <canvas
+        id="route-canvas"
+        width="800"
+        height="500"
+        aria-label="Draw a straight route for the robot"
+      ></canvas>
+      <div class="robot" id="route-robot" aria-label="Robot" role="img">●</div>
+    </div>
+
+    <div class="route-controls">
+      <p>Click and drag to draw straight route segments. The route is submitted as a sequence of connected lines.</p>
+      <button class="button button-primary" id="submit-route" type="button">Submit route</button>
+      <button class="button" id="clear-route" type="button">Clear route</button>
+      <p class="route-status" id="route-status" aria-live="polite"></p>
+    </div>
+  </div>
+</section>
