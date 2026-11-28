@@ -106,7 +106,12 @@ if (lab) {
       button.querySelector('.switch-state').textContent = isOn ? 'ON' : 'OFF';
     });
     const outputs = { and: state.a && state.b, or: state.a || state.b, xor: state.a !== state.b, not: !state.a };
-    const results = { and: outputs.and ? 'Circuit complete!' : 'Needs A + B', or: outputs.or ? 'Signal detected!' : 'Waiting for a signal', xor: outputs.xor ? 'One signal only!' : 'Choose one lamp', not: outputs.not ? 'Inverse signal active' : 'Lamp A is active' };
+    const results = {
+      and: outputs.and ? 'Circuit complete!' : 'Needs A + B',
+      or: outputs.or ? 'Signal detected!' : 'Waiting for a signal',
+      xor: outputs.xor ? 'One signal only!' : 'Choose one lamp',
+      not: outputs.not ? 'Lamp A is off!' : 'Lamp A is on'
+    };
     lab.querySelectorAll('[data-gate]').forEach((card) => {
       const on = outputs[card.dataset.gate];
       card.classList.toggle('is-on', on);
@@ -164,153 +169,176 @@ if (factText) {
   showFact();
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  const canvas = document.getElementById("route-canvas");
-  if (!canvas) return;
+const canvas = document.getElementById('route-canvas');
+if (canvas) {
+  const context = canvas.getContext('2d');
+  const wrapper = canvas.closest('.path-canvas-wrap');
+  const robot = document.getElementById('route-robot');
+  const submitButton = document.getElementById('submit-route');
+  const clearButton = document.getElementById('clear-route');
+  const status = document.getElementById('route-status');
 
-  const context = canvas.getContext("2d");
-  const robot = document.getElementById("route-robot");
-  const submitButton = document.getElementById("submit-route");
-  const clearButton = document.getElementById("clear-route");
-  const status = document.getElementById("route-status");
+  if (context && wrapper && robot && submitButton && clearButton && status) {
+    let drawing = false;
+    let currentSegment = null;
+    let segments = [];
+    let isFollowing = false;
 
-  let drawing = false;
-  let currentSegment = null;
-  let segments = [];
+    // Make the moving marker unmistakably look like a robot.
+    robot.textContent = '🤖';
+    robot.setAttribute('aria-label', 'Robot following your route');
+    robot.style.width = '36px';
+    robot.style.height = '36px';
+    robot.style.fontSize = '22px';
+    robot.style.borderRadius = '50%';
+    robot.style.background = '#f5b942';
+    robot.style.zIndex = '4';
+    robot.style.pointerEvents = 'none';
 
-  function canvasPoint(event) {
-    const rect = canvas.getBoundingClientRect();
-    
+    function canvasPoint(event) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: (event.clientX - rect.left) * (canvas.width / rect.width),
+        y: (event.clientY - rect.top) * (canvas.height / rect.height)
+      };
+    }
 
-    return {
-      x: (clientX - rect.left) * (canvas.width / rect.width),
-      y: (clientY - rect.top) * (canvas.height / rect.height)
-    };
+    function drawLine(start, end) {
+      context.beginPath();
+      context.moveTo(start.x, start.y);
+      context.lineTo(end.x, end.y);
+      context.strokeStyle = '#5d8cff';
+      context.lineWidth = 8;
+      context.lineCap = 'round';
+      context.stroke();
+
+      [start, end].forEach((point) => {
+        context.beginPath();
+        context.arc(point.x, point.y, 5, 0, Math.PI * 2);
+        context.fillStyle = '#ffffff';
+        context.fill();
+        context.lineWidth = 3;
+        context.strokeStyle = '#5d8cff';
+        context.stroke();
+      });
+    }
+
+    function redraw() {
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      segments.forEach(([start, end]) => drawLine(start, end));
+      if (currentSegment && currentSegment.end) {
+        drawLine(currentSegment.start, currentSegment.end);
+      }
+    }
+
+    function startDrawing(event) {
+      if (isFollowing || event.button !== 0) return;
+      event.preventDefault();
+      canvas.setPointerCapture(event.pointerId);
+      drawing = true;
+      currentSegment = { start: canvasPoint(event), end: null };
+    }
+
+    function continueDrawing(event) {
+      if (!drawing || !currentSegment) return;
+      event.preventDefault();
+      currentSegment.end = canvasPoint(event);
+      redraw();
+    }
+
+    function finishDrawing(event) {
+      if (!drawing || !currentSegment) return;
+      if (event.cancelable) event.preventDefault();
+      const end = canvasPoint(event);
+      if (Math.hypot(end.x - currentSegment.start.x, end.y - currentSegment.start.y) > 5) {
+        segments.push([currentSegment.start, end]);
+      }
+      drawing = false;
+      currentSegment = null;
+      redraw();
+    }
+
+    function moveRobot(point) {
+      const canvasRect = canvas.getBoundingClientRect();
+      const wrapperRect = wrapper.getBoundingClientRect();
+      const x = canvasRect.left - wrapperRect.left + point.x * (canvasRect.width / canvas.width);
+      const y = canvasRect.top - wrapperRect.top + point.y * (canvasRect.height / canvas.height);
+      // Position the robot's center on the line, not its top-left corner.
+      robot.style.setProperty('--robot-x', `${x - 18}px`);
+      robot.style.setProperty('--robot-y', `${y - 18}px`);
+    }
+
+    function animateSegment(start, end) {
+      const rect = canvas.getBoundingClientRect();
+      const dx = (end.x - start.x) * (rect.width / canvas.width);
+      const dy = (end.y - start.y) * (rect.height / canvas.height);
+      const distance = Math.hypot(dx, dy);
+      const duration = Math.max(450, distance / 220 * 1000);
+
+      return new Promise((resolve) => {
+        let startedAt;
+        const frame = (timestamp) => {
+          if (startedAt === undefined) startedAt = timestamp;
+          const progress = Math.min((timestamp - startedAt) / duration, 1);
+          moveRobot({
+            x: start.x + (end.x - start.x) * progress,
+            y: start.y + (end.y - start.y) * progress
+          });
+          if (progress < 1) requestAnimationFrame(frame);
+          else resolve();
+        };
+        requestAnimationFrame(frame);
+      });
+    }
+
+    function clearRoute() {
+      if (isFollowing) return;
+      segments = [];
+      currentSegment = null;
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      robot.style.removeProperty('--robot-x');
+      robot.style.removeProperty('--robot-y');
+      status.textContent = '';
+    }
+
+    async function submitRoute() {
+      if (isFollowing) return;
+      if (!segments.length) {
+        status.textContent = 'Draw at least one line first.';
+        return;
+      }
+
+      isFollowing = true;
+      submitButton.disabled = true;
+      clearButton.disabled = true;
+      canvas.style.cursor = 'wait';
+      status.textContent = 'Robot is moving directly over your line…';
+
+      try {
+        const [firstStart] = segments[0];
+        moveRobot(firstStart);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+
+        for (const [start, end] of segments) {
+          // Place the robot at each drawn line's starting point, then animate its
+          // center along that exact line to its endpoint.
+          moveRobot(start);
+          await animateSegment(start, end);
+        }
+        status.textContent = 'Route complete! The robot followed your line.';
+      } finally {
+        isFollowing = false;
+        submitButton.disabled = false;
+        clearButton.disabled = false;
+        canvas.style.cursor = 'crosshair';
+      }
+    }
+
+    canvas.addEventListener('pointerdown', startDrawing);
+    canvas.addEventListener('pointermove', continueDrawing);
+    canvas.addEventListener('pointerup', finishDrawing);
+    canvas.addEventListener('pointercancel', finishDrawing);
+    submitButton.addEventListener('click', submitRoute);
+    clearButton.addEventListener('click', clearRoute);
   }
-
-  function drawLine(start, end) {
-    context.beginPath();
-    context.moveTo(start.x, start.y);
-    context.lineTo(end.x, end.y);
-    context.strokeStyle = "#5d8cff";
-    context.lineWidth = 5;
-    context.lineCap = "round";
-    context.stroke();
-  }
-
-  function redraw() {
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    segments.forEach(([start, end]) => drawLine(start, end));
-  }
-
-  function startDrawing(event) {
-  event.preventPreventDefault();
-  canvas.setPointerCapture?.(event.pointerId);
-  drawing = true;
-  currentSegment = { start: canvasPoint(event), end: null };
 }
-
-  function continueDrawing(event) {
-    if (!drawing) return;
-    event.preventDefault();
-
-    redraw();
-    currentSegment.end = canvasPoint(event);
-    drawLine(currentSegment.start, currentSegment.end);
-  }
-
-  function finishDrawing(event) {
-    if (!drawing) return;
-    event.preventDefault();
-
-    const end = canvasPoint(event);
-    if (Math.hypot(
-      end.x - currentSegment.start.x,
-      end.y - currentSegment.start.y
-    ) > 5) {
-      segments.push([currentSegment.start, end]);
-    }
-
-    drawing = false;
-    currentSegment = null;
-    redraw();
-  }
-
-  function clearRoute() {
-    segments = [];
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    status.textContent = "";
-    robot.style.setProperty("--robot-x", "30px");
-    robot.style.setProperty("--robot-y", "30px");
-  }
-
-  function sleep(milliseconds) {
-    return new Promise(resolve => setTimeout(resolve, milliseconds));
-  }
-
-  async function followSegment(start, end) {
-    const startInDisplay = {
-      x: start.x * (canvas.clientWidth / canvas.width),
-      y: start.y * (canvas.clientHeight / canvas.height)
-    };
-    const endInDisplay = {
-      x: end.x * (canvas.clientWidth / canvas.width),
-      y: end.y * (canvas.clientHeight / canvas.height)
-    };
-
-    const steps = 40;
-    for (let step = 1; step <= steps; step++) {
-      const ratio = step / steps;
-      const x = startInDisplay.x + (endInDisplay.x - startInDisplay.x) * ratio;
-      const y = startInDisplay.y + (endInDisplay.y - startInDisplay.y) * ratio;
-
-      robot.style.setProperty("--robot-x", `${x}px`);
-      robot.style.setProperty("--robot-y", `${y}px`);
-
-      const angle = Math.atan2(
-        endInDisplay.y - startInDisplay.y,
-        endInDisplay.x - startInDisplay.x
-      ) * 180 / Math.PI;
-
-      robot.style.rotate = `${angle}deg`;
-      await sleep(10);
-    }
-  }
-
-  async function submitRoute() {
-    if (!segments.length) {
-      status.textContent = "Draw at least one line first.";
-      return;
-    }
-
-    submitButton.disabled = true;
-    status.textContent = "Robot is following the route…";
-
-    robot.style.setProperty("--robot-x", "30px");
-    robot.style.setProperty("--robot-y", "30px");
-
-    for (const [start, end] of segments) {
-      await followSegment(start, end);
-    }
-
-    status.textContent = "Route complete!";
-    submitButton.disabled = false;
-  }
-
-  canvas.addEventListener("mousedown", startDrawing);
-  canvas.addEventListener("mousemove", continueDrawing);
-  canvas.addEventListener("mouseup", finishDrawing);
-  canvas.addEventListener("mouseleave", finishDrawing);
-
-  canvas.addEventListener("touchstart", startDrawing, { passive: false });
-  canvas.addEventListener("touchmove", continueDrawing, { passive: false });
-  canvas.addEventListener("touchend", finishDrawing, { passive: false });
-
-  submitButton.addEventListener("click", submitRoute);
-  clearButton.addEventListener("click", clearRoute);
-});
-canvas.addEventListener("pointerdown", startDrawing);
-canvas.addEventListener("pointermove", continueDrawing);
-canvas.addEventListener("pointerup", finishDrawing);
-canvas.addEventListener("pointercancel", finishDrawing);
-canvas.addEventListener("mouseleave", finishDrawing);
