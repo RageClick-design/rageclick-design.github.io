@@ -180,8 +180,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function canvasPoint(event) {
     const rect = canvas.getBoundingClientRect();
-    const clientX = event.touches ? event.touches[0].clientX : event.clientX;
-    const clientY = event.touches ? event.touches[0].clientY : event.clientY;
+    
 
     return {
       x: (clientX - rect.left) * (canvas.width / rect.width),
@@ -205,10 +204,11 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function startDrawing(event) {
-    event.preventDefault();
-    drawing = true;
-    currentSegment = { start: canvasPoint(event), end: null };
-  }
+  event.preventPreventDefault();
+  canvas.setPointerCapture?.(event.pointerId);
+  drawing = true;
+  currentSegment = { start: canvasPoint(event), end: null };
+}
 
   function continueDrawing(event) {
     if (!drawing) return;
@@ -309,3 +309,8 @@ document.addEventListener("DOMContentLoaded", () => {
   submitButton.addEventListener("click", submitRoute);
   clearButton.addEventListener("click", clearRoute);
 });
+canvas.addEventListener("pointerdown", startDrawing);
+canvas.addEventListener("pointermove", continueDrawing);
+canvas.addEventListener("pointerup", finishDrawing);
+canvas.addEventListener("pointercancel", finishDrawing);
+canvas.addEventListener("mouseleave", finishDrawing);
