@@ -40,9 +40,7 @@ if (menuToggle && navLinks) {
   });
 
   navLinks.addEventListener('click', (event) => {
-    if (event.target instanceof Element && event.target.closest('a')) {
-      closeMenu();
-    }
+    if (event.target instanceof Element && event.target.closest('a')) closeMenu();
   });
 
   document.addEventListener('keydown', (event) => {
@@ -54,9 +52,7 @@ if (menuToggle && navLinks) {
 
   document.addEventListener('click', (event) => {
     if (navLinks.classList.contains('open') && event.target instanceof Node
-      && !navLinks.contains(event.target) && !menuToggle.contains(event.target)) {
-      closeMenu();
-    }
+      && !navLinks.contains(event.target) && !menuToggle.contains(event.target)) closeMenu();
   });
 }
 
@@ -120,16 +116,23 @@ if (lab) {
     });
     const solved = state.challenge && outputs[state.challenge.gate] === state.challenge.target
       && (!state.challenge.onlyOne || state.a !== state.b) && (!state.challenge.onlyOffA || !state.a);
-    if (solved) {
-      challengeText.textContent = 'Nice! Mission complete — pick another challenge.';
-    }
+    if (solved) challengeText.textContent = 'Nice! Mission complete — pick another challenge.';
   };
   lab.querySelectorAll('[data-lamp]').forEach((button) => button.addEventListener('click', () => {
-    state[button.dataset.lamp] = !state[button.dataset.lamp]; updateLab();
+    state[button.dataset.lamp] = !state[button.dataset.lamp];
+    updateLab();
   }));
-  lab.querySelector('[data-reset-lab]').addEventListener('click', () => { state.a = false; state.b = false; updateLab(); });
-  lab.querySelector('[data-new-challenge]').addEventListener('click', () => { setChallenge(); updateLab(); });
-  setChallenge(); updateLab();
+  lab.querySelector('[data-reset-lab]').addEventListener('click', () => {
+    state.a = false;
+    state.b = false;
+    updateLab();
+  });
+  lab.querySelector('[data-new-challenge]').addEventListener('click', () => {
+    setChallenge();
+    updateLab();
+  });
+  setChallenge();
+  updateLab();
 }
 
 const factText = document.querySelector('[data-fact-text]');
@@ -183,16 +186,69 @@ if (canvas) {
     let currentSegment = null;
     let segments = [];
     let isFollowing = false;
+    let dialogueTimer = null;
+    let dialogueIndex = 0;
+
+    const dialogueLines = [
+      'Call me roadbuster',
+      'Better than Mercedes S-Class',
+      "Dijkstra's algorithm? Who needs it anyways",
+      "Let's ace this road"
+    ];
 
     robot.textContent = '🤖';
     robot.setAttribute('aria-label', 'Robot following your route');
-    robot.style.width = '36px';
-    robot.style.height = '36px';
-    robot.style.fontSize = '22px';
-    robot.style.borderRadius = '50%';
-    robot.style.background = '#f5b942';
-    robot.style.zIndex = '4';
-    robot.style.pointerEvents = 'none';
+    Object.assign(robot.style, {
+      width: '36px',
+      height: '36px',
+      fontSize: '22px',
+      borderRadius: '50%',
+      background: '#f5b942',
+      zIndex: '4',
+      pointerEvents: 'none'
+    });
+
+    const speechBubble = document.createElement('div');
+    speechBubble.className = 'robot-speech-bubble';
+    speechBubble.setAttribute('aria-live', 'polite');
+    speechBubble.setAttribute('role', 'status');
+    Object.assign(speechBubble.style, {
+      position: 'absolute',
+      zIndex: '5',
+      display: 'none',
+      maxWidth: 'min(260px, calc(100% - 24px))',
+      padding: '9px 13px',
+      border: '1px solid #d5e0ee',
+      borderRadius: '18px',
+      background: '#fff',
+      color: '#18202b',
+      font: '600 13px/1.35 "Space Grotesk", sans-serif',
+      textAlign: 'center',
+      boxShadow: '0 5px 18px rgb(0 0 0 / 24%)',
+      pointerEvents: 'none',
+      transform: 'translate(-50%, -100%)'
+    });
+    const bubbleTail = document.createElement('span');
+    Object.assign(bubbleTail.style, {
+      position: 'absolute',
+      left: '50%',
+      bottom: '-7px',
+      width: '12px',
+      height: '12px',
+      background: '#fff',
+      borderRight: '1px solid #d5e0ee',
+      borderBottom: '1px solid #d5e0ee',
+      transform: 'translateX(-50%) rotate(45deg)'
+    });
+    speechBubble.append(bubbleTail);
+    wrapper.append(speechBubble);
+
+    function setDialogue(index) {
+      dialogueIndex = index % dialogueLines.length;
+      speechBubble.textContent = dialogueLines[dialogueIndex];
+      speechBubble.append(bubbleTail);
+      speechBubble.style.display = 'block';
+    }
 
     function canvasPoint(event) {
       const rect = canvas.getBoundingClientRect();
@@ -225,9 +281,7 @@ if (canvas) {
     function redraw() {
       context.clearRect(0, 0, canvas.width, canvas.height);
       segments.forEach(([start, end]) => drawLine(start, end));
-      if (currentSegment && currentSegment.end) {
-        drawLine(currentSegment.start, currentSegment.end);
-      }
+      if (currentSegment && currentSegment.end) drawLine(currentSegment.start, currentSegment.end);
     }
 
     function startDrawing(event) {
@@ -258,13 +312,20 @@ if (canvas) {
     }
 
     function moveRobot(point) {
-      // The robot is absolutely positioned inside the wrapper. Use the canvas
-      // offset and its rendered dimensions so its position uses the same local
-      // coordinate system as the route, including responsive canvas sizing.
-      const x = canvas.offsetLeft + point.x * (canvas.clientWidth / canvas.width);
-      const y = canvas.offsetTop + point.y * (canvas.clientHeight / canvas.height);
+      const canvasRect = canvas.getBoundingClientRect();
+      const wrapperRect = wrapper.getBoundingClientRect();
+      const x = canvasRect.left - wrapperRect.left - wrapper.clientLeft
+        + point.x * (canvasRect.width / canvas.width);
+      const y = canvasRect.top - wrapperRect.top - wrapper.clientTop
+        + point.y * (canvasRect.height / canvas.height);
+
       robot.style.setProperty('--robot-x', `${x - robot.offsetWidth / 2}px`);
       robot.style.setProperty('--robot-y', `${y - robot.offsetHeight / 2}px`);
+
+      const bubbleWidth = speechBubble.offsetWidth;
+      const bubbleX = Math.max(12 + bubbleWidth / 2, Math.min(wrapper.clientWidth - 12 - bubbleWidth / 2, x));
+      speechBubble.style.left = `${bubbleX}px`;
+      speechBubble.style.top = `${Math.max(58, y - 12)}px`;
     }
 
     function animateSegment(start, end) {
@@ -296,6 +357,7 @@ if (canvas) {
       context.clearRect(0, 0, canvas.width, canvas.height);
       robot.style.removeProperty('--robot-x');
       robot.style.removeProperty('--robot-y');
+      speechBubble.style.display = 'none';
       status.textContent = '';
     }
 
@@ -311,10 +373,11 @@ if (canvas) {
       clearButton.disabled = true;
       canvas.style.cursor = 'wait';
       status.textContent = 'Robot is moving directly over your line…';
+      setDialogue(dialogueIndex);
+      dialogueTimer = window.setInterval(() => setDialogue(dialogueIndex + 1), 1800);
 
       try {
-        const [firstStart] = segments[0];
-        moveRobot(firstStart);
+        moveRobot(segments[0][0]);
         await new Promise((resolve) => requestAnimationFrame(resolve));
 
         for (const [start, end] of segments) {
@@ -323,10 +386,15 @@ if (canvas) {
         }
         status.textContent = 'Route complete! The robot followed your line.';
       } finally {
+        window.clearInterval(dialogueTimer);
+        dialogueTimer = null;
         isFollowing = false;
         submitButton.disabled = false;
         clearButton.disabled = false;
         canvas.style.cursor = 'crosshair';
+        window.setTimeout(() => {
+          if (!isFollowing) speechBubble.style.display = 'none';
+        }, 3500);
       }
     }
 
