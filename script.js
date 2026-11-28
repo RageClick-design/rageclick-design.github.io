@@ -179,7 +179,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let segments = [];
 
   function canvasPoint(event) {
-    const rect = canvas.getBoundingRect();
+    const rect = canvas.getBoundingClientRect();
     const clientX = event.touches ? event.touches[0].clientX : event.clientX;
     const clientY = event.touches ? event.touches[0].clientY : event.clientY;
 
