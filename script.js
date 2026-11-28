@@ -184,7 +184,6 @@ if (canvas) {
     let segments = [];
     let isFollowing = false;
 
-    // Make the moving marker unmistakably look like a robot.
     robot.textContent = '🤖';
     robot.setAttribute('aria-label', 'Robot following your route');
     robot.style.width = '36px';
@@ -259,19 +258,18 @@ if (canvas) {
     }
 
     function moveRobot(point) {
-      const canvasRect = canvas.getBoundingClientRect();
-      const wrapperRect = wrapper.getBoundingClientRect();
-      const x = canvasRect.left - wrapperRect.left + point.x * (canvasRect.width / canvas.width);
-      const y = canvasRect.top - wrapperRect.top + point.y * (canvasRect.height / canvas.height);
-      // Position the robot's center on the line, not its top-left corner.
-      robot.style.setProperty('--robot-x', `${x - 18}px`);
-      robot.style.setProperty('--robot-y', `${y - 18}px`);
+      // The robot is absolutely positioned inside the wrapper. Use the canvas
+      // offset and its rendered dimensions so its position uses the same local
+      // coordinate system as the route, including responsive canvas sizing.
+      const x = canvas.offsetLeft + point.x * (canvas.clientWidth / canvas.width);
+      const y = canvas.offsetTop + point.y * (canvas.clientHeight / canvas.height);
+      robot.style.setProperty('--robot-x', `${x - robot.offsetWidth / 2}px`);
+      robot.style.setProperty('--robot-y', `${y - robot.offsetHeight / 2}px`);
     }
 
     function animateSegment(start, end) {
-      const rect = canvas.getBoundingClientRect();
-      const dx = (end.x - start.x) * (rect.width / canvas.width);
-      const dy = (end.y - start.y) * (rect.height / canvas.height);
+      const dx = (end.x - start.x) * (canvas.clientWidth / canvas.width);
+      const dy = (end.y - start.y) * (canvas.clientHeight / canvas.height);
       const distance = Math.hypot(dx, dy);
       const duration = Math.max(450, distance / 220 * 1000);
 
@@ -320,8 +318,6 @@ if (canvas) {
         await new Promise((resolve) => requestAnimationFrame(resolve));
 
         for (const [start, end] of segments) {
-          // Place the robot at each drawn line's starting point, then animate its
-          // center along that exact line to its endpoint.
           moveRobot(start);
           await animateSegment(start, end);
         }
